@@ -12,9 +12,19 @@
         "src/components/dashboard/QuickStartGuide.vue",
         "src/components/dashboard/WelcomeGuide.vue",
         "src/components/dashboard/WorkspaceRowMenu.vue",
+        "src/components/dot/DotCloudBrowserPane.vue",
+        "src/components/dot/DotFilePreviewPane.vue",
+        "src/components/dot/DotHandoffModal.vue",
+        "src/components/dot/DotInstructionsModal.vue",
+        "src/components/dot/DotPluginManagerModal.vue",
+        "src/components/dot/DotRoomSyncPanel.vue",
+        "src/components/dot/DotSaveToWorkspaceModal.vue",
+        "src/components/dot/DotScreenshotAnnotatorModal.vue",
+        "src/components/dot/DotSlashTemplatesModal.vue",
         "src/components/settings/AgentContextPicker.vue",
         "src/components/settings/ComputerAuditPanel.vue",
         "src/components/settings/ComputerDiagnosticsBanner.vue",
+        "src/components/settings/CuaDriverPanel.vue",
         "src/components/settings/GatewayHealthCard.vue",
         "src/components/settings/GatewayTunnelConfigCard.vue",
         "src/components/settings/GeneralContextCard.vue",
@@ -35,6 +45,7 @@
         "src/components/workspace/WorkspaceHeader.vue",
         "src/views/ComponentGalleryView.vue",
         "src/views/DashboardView.vue",
+        "src/views/DotWorkbenchView.vue",
         "src/views/settings/ComputerSettingsView.vue",
         "src/views/settings/FrpSettingsView.vue",
         "src/views/settings/GatewaySettingsView.vue",
@@ -46,7 +57,7 @@
         "src/views/ToolAuditView.vue",
         "src/views/WorkspaceView.vue"
       ],
-      "count": 41
+      "count": 52
     },
     {
       "name": "ConfirmDialog",
@@ -79,6 +90,7 @@
         "src/components/dashboard/DashboardUsagePane.vue",
         "src/components/dashboard/DashboardWorkspacesPane.vue",
         "src/components/dashboard/QuickStartGuide.vue",
+        "src/components/settings/CuaDriverPanel.vue",
         "src/components/settings/GatewayHealthCard.vue",
         "src/components/settings/GatewayTunnelConfigCard.vue",
         "src/components/settings/GeneralContextCard.vue",
@@ -101,7 +113,7 @@
         "src/views/ToolAuditView.vue",
         "src/views/WorkspaceView.vue"
       ],
-      "count": 26
+      "count": 27
     },
     {
       "name": "ModalDialog",
@@ -109,14 +121,23 @@
       "consumers": [
         "src/components/audit/AuditOverviewAndRetention.vue",
         "src/components/dashboard/WelcomeGuide.vue",
+        "src/components/dot/DotHandoffModal.vue",
+        "src/components/dot/DotInstructionsModal.vue",
+        "src/components/dot/DotPluginManagerModal.vue",
+        "src/components/dot/DotRoomSyncPanel.vue",
+        "src/components/dot/DotSaveToWorkspaceModal.vue",
+        "src/components/dot/DotScreenshotAnnotatorModal.vue",
+        "src/components/dot/DotSlashTemplatesModal.vue",
+        "src/components/dot/DotWorkspaceAttachModal.vue",
         "src/components/settings/LanPeersDiscoveryCard.vue",
         "src/components/settings/UpstreamImportModal.vue",
         "src/components/settings/UpstreamServerEditorModal.vue",
         "src/components/settings/UpstreamToolsModal.vue",
         "src/components/ui/ConfirmDialog.vue",
-        "src/views/ComponentGalleryView.vue"
+        "src/views/ComponentGalleryView.vue",
+        "src/views/DotWorkbenchView.vue"
       ],
-      "count": 8
+      "count": 17
     },
     {
       "name": "PageHeader",
@@ -171,6 +192,7 @@
       "name": "SelectField",
       "path": "src/components/ui/SelectField.vue",
       "consumers": [
+        "src/components/settings/CuaDriverPanel.vue",
         "src/components/settings/GatewayTunnelConfigCard.vue",
         "src/components/settings/GeneralPermissionsCard.vue",
         "src/components/settings/GeneralProxyCard.vue",
@@ -184,7 +206,7 @@
         "src/views/settings/GeneralSettingsView.vue",
         "src/views/settings/SoftwareSettingsView.vue"
       ],
-      "count": 12
+      "count": 13
     },
     {
       "name": "StatusPill",
@@ -192,16 +214,18 @@
       "consumers": [
         "src/components/dashboard/DashboardFocusPane.vue",
         "src/components/dashboard/DashboardWorkspacesPane.vue",
+        "src/components/settings/CuaDriverPanel.vue",
         "src/components/settings/GatewayHealthCard.vue",
         "src/components/settings/GatewayTunnelConfigCard.vue",
         "src/components/settings/LanLocalDeviceCard.vue",
         "src/components/settings/LanPeersDiscoveryCard.vue",
         "src/components/settings/UpstreamServerListCard.vue",
         "src/views/ComponentGalleryView.vue",
+        "src/views/DotWorkbenchView.vue",
         "src/views/settings/ComputerSettingsView.vue",
         "src/views/settings/GatewaySettingsView.vue"
       ],
-      "count": 10
+      "count": 12
     },
     {
       "name": "TextAreaField",
@@ -239,6 +263,7 @@
       "name": "ToggleSwitch",
       "path": "src/components/ui/ToggleSwitch.vue",
       "consumers": [
+        "src/components/settings/CuaDriverPanel.vue",
         "src/components/settings/GatewayTunnelConfigCard.vue",
         "src/components/settings/LanLocalDeviceCard.vue",
         "src/components/settings/LanPeersDiscoveryCard.vue",
@@ -252,7 +277,7 @@
         "src/views/settings/GeneralSettingsView.vue",
         "src/views/settings/UpstreamMcpSettingsView.vue"
       ],
-      "count": 12
+      "count": 13
     }
   ],
   "developmentGallery": "/dev/ui"

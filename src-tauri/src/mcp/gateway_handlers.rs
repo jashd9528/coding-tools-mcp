@@ -101,6 +101,29 @@ pub fn gateway_tool_definitions() -> Vec<Value> {
             }),
             false,
         ),
+        gateway_tool(
+            "dot_list_peers",
+            "List peer Dot accounts",
+            "List all ChatGPT Dot accounts configured in Coding Tools MCP so you can see which peer Dots are ready for cross-Dot collaboration.",
+            json!({ "type": "object", "properties": {}, "additionalProperties": false }),
+            true,
+        ),
+        gateway_tool(
+            "dot_delegate_task",
+            "Delegate task to another Dot",
+            "Send a subtask, code review, analysis, or test assignment to another configured Dot account's official room and optionally wait for its reply. Avoid concurrent edits to the exact same file across multiple Dots.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "target": { "type": "string", "description": "Target Dot account name or id returned by dot_list_peers (e.g. 'Dot 账号 2')." },
+                    "task": { "type": "string", "description": "Clear self-contained task prompt to send to the target Dot." },
+                    "wait_for_reply": { "type": "boolean", "description": "Wait for the target Dot to finish replying before returning (default true)." }
+                },
+                "required": ["target", "task"],
+                "additionalProperties": false
+            }),
+            false,
+        ),
     ]
 }
 
@@ -113,6 +136,8 @@ pub fn is_gateway_tool(name: &str) -> bool {
             | "workspace_select"
             | "workspace_invoke"
             | "port_tunnel"
+            | "dot_list_peers"
+            | "dot_delegate_task"
     )
 }
 

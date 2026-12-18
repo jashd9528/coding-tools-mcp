@@ -3,6 +3,7 @@ import { legacySettingsSection } from "./lib/ui-model";
 import { confirmUnsavedChanges } from "./lib/unsaved-changes";
 
 const DashboardView = () => import("./views/DashboardView.vue");
+const DotWorkbenchView = () => import("./views/DotWorkbenchView.vue");
 const WorkspaceView = () => import("./views/WorkspaceView.vue");
 const SettingsView = () => import("./views/settings/SettingsView.vue");
 const ToolAuditView = () => import("./views/ToolAuditView.vue");
@@ -11,6 +12,7 @@ const router = createRouter({
   history: createWebHashHistory(),
   routes: [
     { path: "/", name: "dashboard", component: DashboardView },
+    { path: "/dot", name: "dot-workbench", component: DotWorkbenchView },
     { path: "/workspace/:id/services", redirect: (to) => `/workspace/${to.params.id}/settings` },
     { path: "/workspace/:id/:tab(overview|planning|changes|history|diagnostics|settings)?", name: "workspace", component: WorkspaceView },
     { path: "/audit", name: "tool-audit", component: ToolAuditView },

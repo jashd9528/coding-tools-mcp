@@ -1,6 +1,8 @@
 mod agent_context;
 mod app_info;
 mod computer;
+mod cua_driver;
+pub(crate) mod dot_accounts;
 mod frp_profiles;
 mod global_gateway;
 mod history;
@@ -25,6 +27,27 @@ pub use computer::{
     get_computer_screen_status, list_computer_available_apps, pause_computer_access,
     request_computer_accessibility_permission, request_computer_screen_permission,
     resume_computer_access, revoke_computer_screen_access,
+};
+pub use cua_driver::{
+    apply_cua_driver_policy, emergency_stop_cua_driver, get_cua_driver_status, install_cua_driver,
+    list_cua_running_apps,
+};
+pub use dot_accounts::{
+    activate_dot_webview, capture_dot_desktop_screenshot, clear_dot_account_auth,
+    control_dot_runtime, create_dot_account, delete_dot_account, delete_dot_activity_topic,
+    delete_dot_automation, delete_dot_connector_link, dispatch_dot_multi_message,
+    download_dot_library_file, fetch_dot_library_file_bytes, fetch_dot_room_image,
+    get_dot_account_instructions, get_dot_activity_topic_detail, get_dot_env_status,
+    hibernate_dot_webview, hide_all_dot_webviews, import_dot_account_auth, import_local_codex_auth,
+    install_dot_mcp_connector, list_dot_accounts, list_dot_activity_topics, list_dot_automations,
+    list_dot_connectors, list_dot_library_files, list_dot_prompt_presets,
+    list_dot_room_messages_before, list_dot_workspace_changes, list_dot_workspace_files,
+    list_official_dots, navigate_dot_webview, negotiate_dot_cloud_browser_sdp,
+    peek_dot_accounts_latest, popout_dot_webview, react_dot_room_message,
+    read_dot_workspace_change_detail, read_dot_workspace_file_upload, refresh_dot_account_at,
+    reload_dot_webview, resize_dot_webview, save_dot_account_instructions,
+    save_dot_artifact_to_workspace, send_dot_room_message, set_dot_automation_enabled,
+    stop_dot_room_watch, sync_dot_room, transcribe_dot_audio, update_dot_account,
 };
 pub use frp_profiles::{
     delete_frp_profile, get_last_workspace_id, get_proxy, list_frp_profiles, save_frp_profile,

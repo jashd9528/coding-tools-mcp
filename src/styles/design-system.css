@@ -224,6 +224,29 @@
   min-height: 0;
 }
 
+.ui-app-shell.is-sidebar-collapsed {
+  grid-template-columns: 60px minmax(0, 1fr);
+}
+
+.ui-app-shell.is-sidebar-collapsed .ui-sidebar {
+  padding: 14px 8px;
+  align-items: center;
+}
+
+.ui-app-shell.is-sidebar-collapsed .ui-brand {
+  flex-direction: column;
+  justify-content: center;
+  padding: 2px 0 10px;
+  gap: 8px;
+}
+
+.ui-app-shell.is-sidebar-collapsed .ui-nav-link {
+  justify-content: center;
+  padding-inline: 0;
+  width: 40px;
+  height: 38px;
+}
+
 .ui-sidebar {
   display: flex;
   flex-direction: column;

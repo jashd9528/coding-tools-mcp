@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { Activity, ClipboardList, LayoutDashboard, Menu, Minimize2, Monitor, PlugZap, Plus, Search, Settings, X } from "@lucide/vue";
+import { Activity, Bot, ClipboardList, LayoutDashboard, Menu, Minimize2, Monitor, PanelLeftClose, PanelLeftOpen, PlugZap, Plus, Search, Settings, X } from "@lucide/vue";
 import appIcon from "$src/assets/app-icon.png";
 import ThemeToggle from "./ThemeToggle.vue";
 import { APP_VERSION } from "$lib/app-meta";
@@ -10,6 +10,7 @@ import { globalHealthSummary } from "$lib/stores/health";
 
 defineProps<{
   dashboardActive?: boolean;
+  dotActive?: boolean;
   auditActive?: boolean;
   settingsActive?: boolean;
   connectionActive?: boolean;
@@ -20,6 +21,7 @@ const workspaceFilter = defineModel<string>("workspaceFilter", { default: "" });
 
 const emit = defineEmits<{
   openDashboard: [];
+  openDot: [];
   openAudit: [];
   openSearch: [];
   addWorkspace: [];
@@ -31,6 +33,16 @@ const emit = defineEmits<{
 }>();
 
 const navOpen = ref(false);
+const SIDEBAR_COLLAPSE_KEY = "ctm.sidebarCollapsed";
+const sidebarCollapsed = ref(
+  typeof window !== "undefined" && window.localStorage.getItem(SIDEBAR_COLLAPSE_KEY) === "1",
+);
+function toggleSidebarCollapsed() {
+  sidebarCollapsed.value = !sidebarCollapsed.value;
+  try {
+    window.localStorage.setItem(SIDEBAR_COLLAPSE_KEY, sidebarCollapsed.value ? "1" : "0");
+  } catch {}
+}
 const canCompact = isMacPlatform;
 const shortcutHint = searchShortcutLabel;
 const healthTone = computed(() =>
@@ -46,11 +58,11 @@ const mcpRunning = computed(() => globalMcpRuntimeState.value === "running");
 </script>
 
 <template>
-  <div class="ui-app-shell">
+  <div class="ui-app-shell" :class="{ 'is-sidebar-collapsed': sidebarCollapsed }">
     <aside class="ui-sidebar" :class="{ 'is-open': navOpen }">
       <div class="ui-brand" data-tauri-drag-region>
-        <img :src="appIcon" alt="" />
-        <div>
+        <img :src="appIcon" alt="" :title="sidebarCollapsed ? 'Coding Tools MCP' : undefined" />
+        <div v-if="!sidebarCollapsed">
           <strong>Coding Tools MCP</strong>
           <small class="inline-flex items-center gap-1.5">
             <span
@@ -60,7 +72,17 @@ const mcpRunning = computed(() => globalMcpRuntimeState.value === "running");
             <span>{{ mcpRunning ? "MCP 运行中" : "AI 开发工作台" }}</span>
           </small>
         </div>
-        <ThemeToggle />
+        <ThemeToggle v-if="!sidebarCollapsed" />
+        <button
+          type="button"
+          class="ui-icon-button h-7 w-7 shrink-0"
+          :title="sidebarCollapsed ? '展开左侧主导航' : '收起左侧主导航'"
+          :aria-label="sidebarCollapsed ? '展开左侧主导航' : '收起左侧主导航'"
+          @click="toggleSidebarCollapsed"
+        >
+          <PanelLeftOpen v-if="sidebarCollapsed" :size="15" />
+          <PanelLeftClose v-else :size="15" />
+        </button>
         <button
           type="button"
           class="ui-mobile-menu"
@@ -73,7 +95,7 @@ const mcpRunning = computed(() => globalMcpRuntimeState.value === "running");
       </div>
 
       <!-- Persistent Global Search Trigger -->
-      <div class="px-1.5 pb-1.5 pt-1">
+      <div v-if="!sidebarCollapsed" class="px-1.5 pb-1.5 pt-1">
         <button
           type="button"
           aria-label="全局搜索设置与项目"
@@ -96,27 +118,40 @@ const mcpRunning = computed(() => globalMcpRuntimeState.value === "running");
           class="ui-nav-link"
           :class="{ active: dashboardActive }"
           :aria-current="dashboardActive ? 'page' : undefined"
+          :title="sidebarCollapsed ? '工作台' : undefined"
           @click="emit('openDashboard'); navOpen = false"
         >
           <LayoutDashboard :size="17" />
-          <span>工作台</span>
+          <span v-if="!sidebarCollapsed">工作台</span>
         </button>
         <button
           type="button"
           class="ui-nav-link"
           :class="{ active: connectionActive }"
           :aria-current="connectionActive ? 'page' : undefined"
+          :title="sidebarCollapsed ? '连接 AI 客户端' : undefined"
           @click="emit('openConnection'); navOpen = false"
         >
           <PlugZap :size="17" />
-          <span>连接 AI 客户端</span>
+          <span v-if="!sidebarCollapsed">连接 AI 客户端</span>
         </button>
-        <button type="button" class="ui-nav-link" :class="{ active: devicesActive }" :aria-current="devicesActive ? 'page' : undefined" @click="emit('openDevices'); navOpen = false">
+        <button type="button" class="ui-nav-link" :class="{ active: devicesActive }" :aria-current="devicesActive ? 'page' : undefined" :title="sidebarCollapsed ? '设备管理' : undefined" @click="emit('openDevices'); navOpen = false">
           <Monitor :size="17" />
-          <span>设备管理</span>
+          <span v-if="!sidebarCollapsed">设备管理</span>
+        </button>
+        <button
+          type="button"
+          class="ui-nav-link"
+          :class="{ active: dotActive }"
+          :aria-current="dotActive ? 'page' : undefined"
+          :title="sidebarCollapsed ? 'Dot 多账号' : undefined"
+          @click="emit('openDot'); navOpen = false"
+        >
+          <Bot :size="17" />
+          <span v-if="!sidebarCollapsed">Dot 多账号</span>
         </button>
 
-        <div class="ui-sidebar-section">
+        <div v-if="!sidebarCollapsed" class="ui-sidebar-section">
           <span class="inline-flex items-center gap-1.5">
             <span>我的项目</span>
             <span
@@ -137,7 +172,7 @@ const mcpRunning = computed(() => globalMcpRuntimeState.value === "running");
           </button>
         </div>
 
-        <div v-if="workspaces.length >= 6" class="relative mb-1.5 px-1">
+        <div v-if="!sidebarCollapsed && workspaces.length >= 6" class="relative mb-1.5 px-1">
           <Search :size="12" class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--ui-text-muted)]" />
           <input
             v-model="workspaceFilter"
@@ -157,7 +192,7 @@ const mcpRunning = computed(() => globalMcpRuntimeState.value === "running");
           </button>
         </div>
 
-        <div class="space-y-0.5" @click="navOpen = false">
+        <div v-if="!sidebarCollapsed" class="space-y-0.5" @click="navOpen = false">
           <slot name="sidebar" />
         </div>
       </nav>
@@ -168,12 +203,14 @@ const mcpRunning = computed(() => globalMcpRuntimeState.value === "running");
           class="ui-nav-link"
           :class="{ active: auditActive }"
           :aria-current="auditActive ? 'page' : undefined"
+          :title="sidebarCollapsed ? '调用记录' : undefined"
           @click="emit('openAudit'); navOpen = false"
         >
           <ClipboardList :size="15" />
-          <span>调用记录</span>
+          <span v-if="!sidebarCollapsed">调用记录</span>
         </button>
         <button
+          v-if="!sidebarCollapsed"
           type="button"
           class="ui-health-link"
           :class="`is-${healthTone}`"
@@ -192,11 +229,12 @@ const mcpRunning = computed(() => globalMcpRuntimeState.value === "running");
           type="button"
           class="ui-nav-link"
           :class="{ active: settingsActive }"
+          :title="sidebarCollapsed ? '应用设置' : undefined"
           @click="emit('openSettings'); navOpen = false"
         >
           <Settings :size="17" />
-          <span class="flex-1">应用设置</span>
-          <span class="font-mono text-[11px] text-[var(--ui-text-muted)]">v{{ APP_VERSION }}</span>
+          <span v-if="!sidebarCollapsed" class="flex-1">应用设置</span>
+          <span v-if="!sidebarCollapsed" class="font-mono text-[11px] text-[var(--ui-text-muted)]">v{{ APP_VERSION }}</span>
         </button>
 
         <button
@@ -207,7 +245,7 @@ const mcpRunning = computed(() => globalMcpRuntimeState.value === "running");
           @click="emit('compactUi'); navOpen = false"
         >
           <Minimize2 :size="16" />
-          <span>轻量驻留</span>
+          <span v-if="!sidebarCollapsed">轻量驻留</span>
         </button>
       </div>
     </aside>

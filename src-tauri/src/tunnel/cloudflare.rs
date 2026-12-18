@@ -285,7 +285,10 @@ pub async fn spawn_cloudflare_tunnel(
             stream_cloudflare_output(stdout, stderr, &log_path, ready_tx).await;
         });
     } else {
-        let _ = ready_tx.send(QuickTunnelReady { public_url: None });
+        let _ = ready_tx.send(QuickTunnelReady {
+            public_url: None,
+            last_error: None,
+        });
     }
 
     let ready_result = match time::timeout(READY_TIMEOUT, ready_rx).await {
@@ -305,10 +308,23 @@ pub async fn spawn_cloudflare_tunnel(
     };
 
     let Some(public_url) = ready.public_url else {
-        let error = AppError::Message(format!(
-            "cloudflared 已启动，但没有解析到 trycloudflare.com 地址。请查看日志：{}",
-            log_path_for_error.display()
-        ));
+        let detail_hint = match ready.last_error.as_deref() {
+            Some(err) if err.contains("429") => format!(
+                "Cloudflare 临时隧道申请触发限流 (HTTP 429)：当前出口 IP 短时间申请次数过多。\n\
+                 解决建议：1) 切换代理节点，或暂时关闭「使用网络代理」改直连后重试；2) 等待 1~3 分钟再点「强制重启隧道」；3) 长期使用建议改用固定 FRP / Cloudflare 命名隧道。\n\
+                 日志：{}",
+                log_path_for_error.display()
+            ),
+            Some(err) => format!(
+                "cloudflared 启动失败（{err}）。请查看日志：{}",
+                log_path_for_error.display()
+            ),
+            None => format!(
+                "cloudflared 已启动，但没有解析到 trycloudflare.com 地址。请查看日志：{}",
+                log_path_for_error.display()
+            ),
+        };
+        let error = AppError::Message(detail_hint);
         return Err(cleanup_spawned_child(child, pid, error).await);
     };
 
@@ -332,6 +348,7 @@ async fn cleanup_spawned_child(child: Child, pid: Option<u32>, start_error: AppE
 
 struct QuickTunnelReady {
     public_url: Option<String>,
+    last_error: Option<String>,
 }
 
 async fn stream_cloudflare_output<R, E>(
@@ -345,6 +362,7 @@ async fn stream_cloudflare_output<R, E>(
 {
     let mut ready_tx = Some(ready_tx);
     let mut public_url: Option<String> = None;
+    let mut last_error: Option<String> = None;
 
     rotate_log_if_needed(log_path);
     let mut log = match tokio::fs::OpenOptions::new()
@@ -356,26 +374,45 @@ async fn stream_cloudflare_output<R, E>(
         Ok(file) => file,
         Err(_) => {
             if let Some(tx) = ready_tx.take() {
-                let _ = tx.send(QuickTunnelReady { public_url: None });
+                let _ = tx.send(QuickTunnelReady {
+                    public_url: None,
+                    last_error: None,
+                });
             }
             return;
         }
     };
 
-    let send_ready = |tx: &mut Option<oneshot::Sender<QuickTunnelReady>>, url: Option<String>| {
+    let send_ready = |tx: &mut Option<oneshot::Sender<QuickTunnelReady>>,
+                      url: Option<String>,
+                      err: Option<String>| {
         if let Some(sender) = tx.take() {
-            let _ = sender.send(QuickTunnelReady { public_url: url });
+            let _ = sender.send(QuickTunnelReady {
+                public_url: url,
+                last_error: err,
+            });
         }
     };
 
     let handle_line =
         |line: &str,
          public_url: &mut Option<String>,
+         last_error: &mut Option<String>,
          ready_tx: &mut Option<oneshot::Sender<QuickTunnelReady>>| {
             if public_url.is_none() {
                 if let Some(url) = extract_trycloudflare_url(line) {
                     *public_url = Some(url.clone());
-                    send_ready(ready_tx, Some(url));
+                    send_ready(ready_tx, Some(url), None);
+                } else {
+                    let trimmed = line.trim();
+                    let lower = trimmed.to_ascii_lowercase();
+                    if lower.contains("failed")
+                        || lower.contains("status 429")
+                        || lower.contains(" err ")
+                        || lower.starts_with("err")
+                    {
+                        *last_error = Some(trimmed.chars().take(220).collect());
+                    }
                 }
             }
         };
@@ -408,10 +445,10 @@ async fn stream_cloudflare_output<R, E>(
         let _ = log.write_all(line.as_bytes()).await;
         let _ = log.write_all(b"\n").await;
         let _ = log.flush().await;
-        handle_line(&line, &mut public_url, &mut ready_tx);
+        handle_line(&line, &mut public_url, &mut last_error, &mut ready_tx);
     }
 
-    send_ready(&mut ready_tx, public_url);
+    send_ready(&mut ready_tx, public_url, last_error);
 }
 
 #[cfg(test)]

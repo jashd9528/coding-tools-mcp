@@ -30,6 +30,7 @@ use crate::mcp::gateway::{
 };
 use crate::mcp::server::{
     audit_workspace_hint, handle_gateway_request, handle_gateway_upstream_tool_call_async,
+    is_async_gateway_tool_name,
 };
 use crate::secret::SecretStore;
 use crate::settings::AppSettings;
@@ -770,10 +771,7 @@ async fn mcp_post(
     // never starve the bounded `spawn_blocking` worker pool.
     let is_upstream_call = meta.is_tool_call() && {
         let settings = state.gateway.effective_settings();
-        state
-            .gateway
-            .upstream
-            .is_upstream_tool_name(&meta.tool_name, Some(settings.as_ref()))
+        is_async_gateway_tool_name(&state.gateway, &meta.tool_name, Some(settings.as_ref()))
     };
     if is_upstream_call {
         return execute_upstream_tool_call(

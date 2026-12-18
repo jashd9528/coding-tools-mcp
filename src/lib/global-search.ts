@@ -275,6 +275,15 @@ export function buildGlobalSearchEntries(
       to: { path: "/" },
     },
     {
+      id: "page-dot-workbench",
+      category: "页面与操作",
+      title: "Dot 多账号工作台",
+      subtitle: "独立隔离 WebView 容器同时登录多个 ChatGPT / Dot 账号，保留原生 @插件、传文件与贴图",
+      keywords: ["dot", "chatgpt", "多账号", "容器", "webview", "astra", "6.3", "插件", "多开"],
+      badge: "页面",
+      to: { path: "/dot" },
+    },
+    {
       id: "page-audit",
       category: "页面与操作",
       title: "工具调用审计",

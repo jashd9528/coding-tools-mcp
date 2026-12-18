@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { open } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
@@ -25,6 +25,7 @@ import { startUiMemoryGuard } from "$lib/ui-memory-guard";
 import { startCloseGuard } from "$lib/close-guard";
 import { APP_EVENTS, dispatchAppEvent } from "$lib/events";
 import { enterCompactMode } from "$lib/api/window-chrome";
+import { hideAllDotWebviews } from "$lib/api/dot-accounts";
 import {
   dashboardPreferences,
   loadDashboardPreferences,
@@ -90,7 +91,17 @@ const connectionActive = computed(() => route.path === "/settings/connection" &&
 const devicesActive = computed(() => route.path === "/settings/connection" && ["lan", "lan-peers"].includes(String(route.query.panel)));
 const settingsActive = computed(() => route.path.startsWith("/settings") && !connectionActive.value && !devicesActive.value);
 const dashboardActive = computed(() => route.path === "/");
+const dotActive = computed(() => route.path === "/dot");
 const auditActive = computed(() => route.path === "/audit");
+
+watch([globalSearchOpen, welcomeOpen, closeConfirmOpen], ([search, welcome, close]) => {
+  if (route.path !== "/dot") return;
+  if (search || welcome || close) {
+    void hideAllDotWebviews().catch(() => {});
+  } else {
+    window.dispatchEvent(new CustomEvent("dot-webview-resume"));
+  }
+});
 
 async function refreshWorkspaces() {
   if (workspaceLoadBusy.value) return;
@@ -241,11 +252,13 @@ onUnmounted(() => {
     <AppShell
       v-model:workspace-filter="workspaceFilter"
       :dashboard-active="dashboardActive"
+      :dot-active="dotActive"
       :settings-active="settingsActive"
       :connection-active="connectionActive"
       :devices-active="devicesActive"
       :audit-active="auditActive"
       @open-dashboard="router.push('/')"
+      @open-dot="router.push('/dot')"
       @open-audit="router.push('/audit')"
       @open-search="openGlobalSearch()"
       @add-workspace="addWorkspace()"

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import ComputerAuditPanel from "$src/components/settings/ComputerAuditPanel.vue";
 import ComputerDiagnosticsBanner from "$src/components/settings/ComputerDiagnosticsBanner.vue";
+import CuaDriverPanel from "$src/components/settings/CuaDriverPanel.vue";
 import BaseButton from "$src/components/ui/BaseButton.vue";
 import GlassCard from "$src/components/ui/GlassCard.vue";
 import SelectField from "$src/components/ui/SelectField.vue";
@@ -57,7 +58,10 @@ const {
       />
     </GlassCard>
 
-    <GlassCard v-else>
+    <template v-else>
+      <CuaDriverPanel />
+
+      <GlassCard v-if="computer?.supported !== false">
       <div class="section-heading flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 class="text-base font-semibold">Computer Use · 屏幕访问授权</h2>
@@ -229,6 +233,7 @@ const {
         </BaseButton>
       </div>
     </GlassCard>
+    </template>
   </div>
 </template>
 

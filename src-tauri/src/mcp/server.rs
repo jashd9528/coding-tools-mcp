@@ -61,6 +61,7 @@ mod scope;
 
 pub use dispatch::handle_gateway_request;
 pub use dispatch::handle_gateway_upstream_tool_call_async;
+pub use dispatch::is_async_gateway_tool_name;
 pub use scope::audit_workspace_hint;
 use scope::*;
 

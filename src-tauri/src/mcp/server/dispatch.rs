@@ -773,6 +773,21 @@ fn handle_workspace_invoke(
 
 /// Pure-async dispatch path for aggregated upstream MCP `tools/call` requests,
 /// avoiding holding a `spawn_blocking` worker thread while awaiting external I/O.
+/// Returns true if `tool_name` must execute on the async gateway path rather than
+/// the bounded `spawn_blocking` workspace worker pool.
+pub fn is_async_gateway_tool_name(
+    gateway: &GatewayState,
+    tool_name: &str,
+    settings_override: Option<&crate::settings::AppSettings>,
+) -> bool {
+    if matches!(tool_name, "dot_list_peers" | "dot_delegate_task") {
+        return true;
+    }
+    gateway
+        .upstream
+        .is_upstream_tool_name(tool_name, settings_override)
+}
+
 pub async fn handle_gateway_upstream_tool_call_async(
     state: &GatewayState,
     session_id: Option<&str>,
@@ -814,6 +829,87 @@ pub async fn handle_gateway_upstream_tool_call_async(
         .get("arguments")
         .cloned()
         .unwrap_or_else(|| json!({}));
+    if name == "dot_list_peers" {
+        return match crate::dot_room::list_peer_summaries() {
+            Ok(peers) => {
+                let payload = json!({ "peers": peers });
+                GatewayResponse {
+                    body: json!({
+                        "jsonrpc": "2.0",
+                        "id": id,
+                        "result": {
+                            "content": [{ "type": "text", "text": payload.to_string() }],
+                            "structuredContent": payload,
+                            "isError": false
+                        }
+                    }),
+                    workspace: None,
+                    federated_workspace_id: None,
+                    execution_host: Some("dot-peers".into()),
+                }
+            }
+            Err(err) => GatewayResponse {
+                body: json!({
+                    "jsonrpc": "2.0",
+                    "id": id,
+                    "result": {
+                        "content": [{ "type": "text", "text": err.to_string() }],
+                        "isError": true
+                    }
+                }),
+                workspace: None,
+                federated_workspace_id: None,
+                execution_host: Some("dot-peers".into()),
+            },
+        };
+    }
+    if name == "dot_delegate_task" {
+        let target = args.get("target").and_then(Value::as_str).unwrap_or("");
+        let task = args.get("task").and_then(Value::as_str).unwrap_or("");
+        let wait_for_reply = args
+            .get("wait_for_reply")
+            .and_then(Value::as_bool)
+            .unwrap_or(true);
+        return match crate::dot_room::delegate_task_to_peer(target, task, wait_for_reply).await {
+            Ok(outcome) => {
+                let host = format!("dot-peer:{}", outcome.name);
+                let payload = json!({
+                    "ok": true,
+                    "target": outcome.name,
+                    "account_id": outcome.account_id,
+                    "room_id": outcome.room_id,
+                    "reply": outcome.reply_text,
+                });
+                GatewayResponse {
+                    body: json!({
+                        "jsonrpc": "2.0",
+                        "id": id,
+                        "result": {
+                            "content": [{ "type": "text", "text": payload.to_string() }],
+                            "structuredContent": payload,
+                            "isError": false
+                        }
+                    }),
+                    workspace: None,
+                    federated_workspace_id: None,
+                    execution_host: Some(host),
+                }
+            }
+            Err(err) => GatewayResponse {
+                body: json!({
+                    "jsonrpc": "2.0",
+                    "id": id,
+                    "result": {
+                        "content": [{ "type": "text", "text": err.to_string() }],
+                        "isError": true
+                    }
+                }),
+                workspace: None,
+                federated_workspace_id: None,
+                execution_host: Some("dot-peers".into()),
+            },
+        };
+    }
     let override_snap = state.settings_snapshot();
     match state
         .upstream

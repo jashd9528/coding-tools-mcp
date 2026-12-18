@@ -9,7 +9,10 @@ pub mod cli;
 #[cfg(feature = "desktop-ui")]
 mod commands;
 mod computer;
+mod cua_driver;
 mod data;
+mod dot_accounts;
+mod dot_room;
 mod error;
 mod global_gateway;
 pub mod harness;
@@ -75,6 +78,29 @@ mod desktop_shell {
         set_upstream_mcp_server_mode, start_runtime, stop_runtime, sync_all_upstream_mcp_servers,
         test_and_sync_upstream_mcp_server, uninstall_software, update_upstream_mcp_disabled_tools,
         update_workspace,
+    };
+    use commands::{
+        activate_dot_webview, clear_dot_account_auth, create_dot_account, delete_dot_account,
+        hibernate_dot_webview, hide_all_dot_webviews, import_dot_account_auth,
+        import_local_codex_auth, list_dot_accounts, list_dot_prompt_presets, navigate_dot_webview,
+        popout_dot_webview, reload_dot_webview, resize_dot_webview, update_dot_account,
+    };
+    use commands::{
+        apply_cua_driver_policy, emergency_stop_cua_driver, get_cua_driver_status,
+        install_cua_driver, list_cua_running_apps,
+    };
+    use commands::{
+        capture_dot_desktop_screenshot, control_dot_runtime, delete_dot_activity_topic,
+        delete_dot_automation, delete_dot_connector_link, dispatch_dot_multi_message,
+        download_dot_library_file, fetch_dot_library_file_bytes, fetch_dot_room_image,
+        get_dot_account_instructions, get_dot_activity_topic_detail, get_dot_env_status,
+        install_dot_mcp_connector, list_dot_activity_topics, list_dot_automations,
+        list_dot_connectors, list_dot_library_files, list_dot_room_messages_before,
+        list_dot_workspace_changes, list_dot_workspace_files, list_official_dots,
+        negotiate_dot_cloud_browser_sdp, peek_dot_accounts_latest, react_dot_room_message,
+        read_dot_workspace_change_detail, read_dot_workspace_file_upload, refresh_dot_account_at,
+        save_dot_account_instructions, save_dot_artifact_to_workspace, send_dot_room_message,
+        set_dot_automation_enabled, stop_dot_room_watch, sync_dot_room, transcribe_dot_audio,
     };
     use commands::{
         close_port_tunnel, get_port_tunnel_status, set_port_tunnel_incoming_policy,
@@ -529,6 +555,60 @@ mod desktop_shell {
                 enter_compact_mode,
                 hide_to_tray,
                 quit_app,
+                list_dot_accounts,
+                create_dot_account,
+                update_dot_account,
+                delete_dot_account,
+                activate_dot_webview,
+                resize_dot_webview,
+                hide_all_dot_webviews,
+                navigate_dot_webview,
+                reload_dot_webview,
+                popout_dot_webview,
+                hibernate_dot_webview,
+                list_dot_prompt_presets,
+                import_dot_account_auth,
+                clear_dot_account_auth,
+                import_local_codex_auth,
+                list_official_dots,
+                sync_dot_room,
+                send_dot_room_message,
+                stop_dot_room_watch,
+                list_dot_connectors,
+                install_dot_mcp_connector,
+                delete_dot_connector_link,
+                get_dot_account_instructions,
+                save_dot_account_instructions,
+                fetch_dot_room_image,
+                dispatch_dot_multi_message,
+                react_dot_room_message,
+                list_dot_activity_topics,
+                get_dot_activity_topic_detail,
+                delete_dot_activity_topic,
+                get_dot_env_status,
+                control_dot_runtime,
+                list_dot_library_files,
+                download_dot_library_file,
+                fetch_dot_library_file_bytes,
+                negotiate_dot_cloud_browser_sdp,
+                list_dot_room_messages_before,
+                list_dot_automations,
+                set_dot_automation_enabled,
+                delete_dot_automation,
+                save_dot_artifact_to_workspace,
+                refresh_dot_account_at,
+                peek_dot_accounts_latest,
+                list_dot_workspace_files,
+                read_dot_workspace_file_upload,
+                transcribe_dot_audio,
+                capture_dot_desktop_screenshot,
+                list_dot_workspace_changes,
+                read_dot_workspace_change_detail,
+                get_cua_driver_status,
+                install_cua_driver,
+                list_cua_running_apps,
+                apply_cua_driver_policy,
+                emergency_stop_cua_driver,
             ])
             .build(tauri::generate_context!())
             .expect("error while building tauri application")
@@ -539,16 +619,24 @@ mod desktop_shell {
                     }
                 }
                 tauri::RunEvent::Exit => {
+                    commands::dot_accounts::close_all_dot_popout_windows(app_handle);
                     crate::global_gateway::terminate_children_sync();
                     crate::upstream_mcp::terminate_all_managed_children_sync();
                 }
                 tauri::RunEvent::WindowEvent { label, event, .. } => {
+                    if label.starts_with("dot-win-") {
+                        if matches!(event, WindowEvent::Destroyed) {
+                            let _ = app_handle.emit("dot-accounts-changed", ());
+                        }
+                        return;
+                    }
                     if label != "main" {
                         return;
                     }
                     if let WindowEvent::CloseRequested { api, .. } = event {
                         if commands::window_chrome::should_intercept_close() {
                             api.prevent_close();
+                            commands::dot_accounts::hide_all_embedded_sync(app_handle);
                             let _ = app_handle.emit("close-requested", ());
                         }
                     }
