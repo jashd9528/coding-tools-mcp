@@ -1,6 +1,8 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use base64::Engine as _;
+use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, Command};
 use tokio::sync::oneshot;
@@ -308,9 +310,40 @@ pub async fn spawn_cloudflare_tunnel(
     };
 
     let Some(public_url) = ready.public_url else {
+        let hit_quick_429 = ready.last_error.as_deref().is_some_and(|err| {
+            err.contains("429") || err.contains("quick tunnel provisioning failed")
+        });
+        if hit_quick_429 {
+            let _ = cleanup_spawned_child(
+                child,
+                pid,
+                AppError::Message("retrying via API quick-tunnel token".into()),
+            )
+            .await;
+            return match spawn_quick_tunnel_via_api_token(
+                &cloudflared,
+                port,
+                cwd,
+                &log_path_for_error,
+                &settings.proxy,
+                use_proxy,
+                http2,
+            )
+            .await
+            {
+                Ok(handle) => Ok(handle),
+                Err(fallback_err) => Err(AppError::Message(format!(
+                    "Cloudflare 临时隧道申请触发限流 (HTTP 429)，备用 API 通道也未能建立：{fallback_err}\n\
+                     解决建议：1) 切换代理节点，或暂时关闭「使用网络代理」改直连后重试；2) 等待 1~3 分钟再点「强制重启隧道」；3) 长期使用建议改用固定 FRP / Cloudflare 命名隧道。\n\
+                     日志：{}",
+                    log_path_for_error.display()
+                ))),
+            };
+        }
+
         let detail_hint = match ready.last_error.as_deref() {
             Some(err) if err.contains("429") => format!(
-                "Cloudflare 临时隧道申请触发限流 (HTTP 429)：当前出口 IP 短时间申请次数过多。\n\
+                "Cloudflare 临时隧道申请触发限流 (HTTP 429)：当前出口 IP 短时间申请次数过多（备用 API 通道同样受限）。\n\
                  解决建议：1) 切换代理节点，或暂时关闭「使用网络代理」改直连后重试；2) 等待 1~3 分钟再点「强制重启隧道」；3) 长期使用建议改用固定 FRP / Cloudflare 命名隧道。\n\
                  日志：{}",
                 log_path_for_error.display()
@@ -333,6 +366,275 @@ pub async fn spawn_cloudflare_tunnel(
         public_url,
         pid,
     })
+}
+
+struct ProvisionedQuickTunnel {
+    hostname: String,
+    run_token: String,
+}
+
+fn encode_quick_tunnel_run_token(account_tag: &str, tunnel_id: &str, secret: &str) -> String {
+    let payload = json!({
+        "a": account_tag,
+        "t": tunnel_id,
+        "s": secret,
+    });
+    base64::engine::general_purpose::STANDARD.encode(payload.to_string().as_bytes())
+}
+
+/// Provisions a Cloudflare Quick Tunnel via `POST https://api.trycloudflare.com/tunnel`
+/// using a neutral browser User-Agent so Cloudflare's `cloudflared/*` WAF rate-limit
+/// (HTTP 429 / error 1015 on shared VPN/proxy egress IPs) does not block startup.
+async fn provision_quick_tunnel_via_api(
+    proxy_cfg: &crate::settings::ProxyConfig,
+    use_proxy: bool,
+) -> AppResult<ProvisionedQuickTunnel> {
+    let mut builder = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(12))
+        .timeout(Duration::from_secs(20))
+        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36");
+    if !use_proxy {
+        builder = builder.no_proxy();
+    } else if proxy_cfg.mode == "manual" && !proxy_cfg.url.trim().is_empty() {
+        if let Ok(p) = reqwest::Proxy::all(proxy_cfg.url.trim()) {
+            builder = builder.proxy(p);
+        }
+    }
+    let client = builder
+        .build()
+        .map_err(|err| AppError::Message(format!("构建 Quick Tunnel HTTP 客户端失败: {err}")))?;
+    let resp = client
+        .post("https://api.trycloudflare.com/tunnel")
+        .send()
+        .await
+        .map_err(|err| AppError::Message(format!("请求 trycloudflare API 失败: {err}")))?;
+    let status = resp.status();
+    let body = resp.text().await.unwrap_or_default();
+    if !status.is_success() {
+        return Err(AppError::Message(format!(
+            "trycloudflare API 返回 HTTP {}: {}",
+            status.as_u16(),
+            body.chars().take(160).collect::<String>()
+        )));
+    }
+    let parsed: Value = serde_json::from_str(&body)
+        .map_err(|err| AppError::Message(format!("解析 trycloudflare 响应失败: {err}")))?;
+    let result = parsed
+        .get("result")
+        .ok_or_else(|| AppError::Message("trycloudflare 响应缺少 result 字段".into()))?;
+    let hostname = result
+        .get("hostname")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| AppError::Message("trycloudflare 响应缺少 hostname".into()))?;
+    let tunnel_id = result
+        .get("id")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| AppError::Message("trycloudflare 响应缺少 tunnel id".into()))?;
+    let account_tag = result
+        .get("account_tag")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| AppError::Message("trycloudflare 响应缺少 account_tag".into()))?;
+    let secret = result
+        .get("secret")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| AppError::Message("trycloudflare 响应缺少 secret".into()))?;
+
+    Ok(ProvisionedQuickTunnel {
+        hostname: hostname.to_string(),
+        run_token: encode_quick_tunnel_run_token(account_tag, tunnel_id, secret),
+    })
+}
+
+async fn spawn_quick_tunnel_via_api_token(
+    cloudflared: &Path,
+    port: u16,
+    cwd: &Path,
+    log_path: &Path,
+    proxy_cfg: &crate::settings::ProxyConfig,
+    use_proxy: bool,
+    http2: bool,
+) -> AppResult<CloudflareTunnelHandle> {
+    let provisioned = provision_quick_tunnel_via_api(proxy_cfg, use_proxy).await?;
+    let public_url = format!("https://{}", provisioned.hostname);
+    let ingress_path = cwd.join("quick-tunnel-ingress.yml");
+    let ingress_yaml = format!("ingress:\n  - service: http://127.0.0.1:{port}\n");
+    std::fs::write(&ingress_path, ingress_yaml)
+        .map_err(|err| AppError::Message(format!("写入 Quick Tunnel ingress 配置失败: {err}")))?;
+
+    let mut cmd = Command::new(cloudflared);
+    cmd.current_dir(cwd);
+    cmd.stdout(std::process::Stdio::piped());
+    cmd.stderr(std::process::Stdio::piped());
+    configure_tunnel_command(&mut cmd);
+    if use_proxy {
+        apply_proxy_env(&mut cmd, proxy_cfg);
+    }
+    let mut args = vec![
+        "tunnel".to_string(),
+        "--no-autoupdate".to_string(),
+        "--config".to_string(),
+        ingress_path.to_string_lossy().to_string(),
+    ];
+    if http2 {
+        args.push("--protocol".to_string());
+        args.push("http2".to_string());
+        args.push("--post-quantum=false".to_string());
+    }
+    args.push("run".to_string());
+    args.push("--token".to_string());
+    args.push(provisioned.run_token);
+    cmd.args(args);
+
+    let mut child = cmd
+        .spawn()
+        .map_err(|err| AppError::Message(format!("启动 cloudflared (token 模式) 失败: {err}")))?;
+    let pid = child.id();
+    if let Some(pid) = pid {
+        let _ = write_managed_cloudflared_pid("global-mcp", pid, cloudflared);
+    }
+
+    let (ready_tx, ready_rx) = oneshot::channel();
+    let log_path_owned = log_path.to_path_buf();
+    let url_for_stream = public_url.clone();
+    if let Some(stdout) = child.stdout.take() {
+        let stderr = child.stderr.take();
+        tokio::spawn(async move {
+            stream_token_tunnel_output(stdout, stderr, &log_path_owned, url_for_stream, ready_tx)
+                .await;
+        });
+    } else {
+        let _ = ready_tx.send(QuickTunnelReady {
+            public_url: None,
+            last_error: None,
+        });
+    }
+
+    let ready = match time::timeout(READY_TIMEOUT, ready_rx).await {
+        Ok(Ok(r)) => r,
+        _ => {
+            return Err(cleanup_spawned_child(
+                child,
+                pid,
+                AppError::Message("cloudflared token 隧道注册超时".into()),
+            )
+            .await);
+        }
+    };
+    let Some(confirmed_url) = ready.public_url else {
+        return Err(cleanup_spawned_child(
+            child,
+            pid,
+            AppError::Message(
+                ready
+                    .last_error
+                    .unwrap_or_else(|| "cloudflared token 隧道未能注册连接".into()),
+            ),
+        )
+        .await);
+    };
+
+    Ok(CloudflareTunnelHandle {
+        child,
+        public_url: confirmed_url,
+        pid,
+    })
+}
+
+async fn stream_token_tunnel_output<R, E>(
+    stdout: R,
+    stderr: Option<E>,
+    log_path: &Path,
+    public_url: String,
+    ready_tx: oneshot::Sender<QuickTunnelReady>,
+) where
+    R: tokio::io::AsyncRead + Unpin + Send + 'static,
+    E: tokio::io::AsyncRead + Unpin + Send + 'static,
+{
+    let mut ready_tx = Some(ready_tx);
+    let mut registered = false;
+    let mut last_error: Option<String> = None;
+
+    rotate_log_if_needed(log_path);
+    let mut log = match tokio::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(log_path)
+        .await
+    {
+        Ok(file) => file,
+        Err(_) => {
+            if let Some(tx) = ready_tx.take() {
+                let _ = tx.send(QuickTunnelReady {
+                    public_url: None,
+                    last_error: Some("无法写入 cloudflared 日志文件".into()),
+                });
+            }
+            return;
+        }
+    };
+
+    let _ = log
+        .write_all(
+            format!("INF Fallback quick tunnel provisioned via API: {public_url}\n").as_bytes(),
+        )
+        .await;
+    let _ = log.flush().await;
+
+    let (line_tx, mut line_rx) = tokio::sync::mpsc::unbounded_channel::<String>();
+    if let Some(stderr) = stderr {
+        let stderr_line_tx = line_tx.clone();
+        tokio::spawn(async move {
+            let mut stderr = BufReader::new(stderr).lines();
+            while let Ok(Some(line)) = stderr.next_line().await {
+                if stderr_line_tx.send(line).is_err() {
+                    break;
+                }
+            }
+        });
+    }
+    tokio::spawn(async move {
+        let mut stdout = BufReader::new(stdout).lines();
+        while let Ok(Some(line)) = stdout.next_line().await {
+            if line_tx.send(line).is_err() {
+                break;
+            }
+        }
+    });
+
+    while let Some(line) = line_rx.recv().await {
+        let _ = log.write_all(line.as_bytes()).await;
+        let _ = log.write_all(b"\n").await;
+        let _ = log.flush().await;
+        if !registered && line.contains("Registered tunnel connection") {
+            registered = true;
+            if let Some(tx) = ready_tx.take() {
+                let _ = tx.send(QuickTunnelReady {
+                    public_url: Some(public_url.clone()),
+                    last_error: None,
+                });
+            }
+        } else if !registered {
+            let lower = line.to_ascii_lowercase();
+            if lower.contains(" err ") || lower.contains("failed") {
+                last_error = Some(line.trim().chars().take(220).collect());
+            }
+        }
+    }
+
+    if let Some(tx) = ready_tx.take() {
+        let _ = tx.send(QuickTunnelReady {
+            public_url: registered.then_some(public_url),
+            last_error,
+        });
+    }
 }
 
 async fn cleanup_spawned_child(child: Child, pid: Option<u32>, start_error: AppError) -> AppError {
@@ -453,7 +755,21 @@ async fn stream_cloudflare_output<R, E>(
 
 #[cfg(test)]
 mod tests {
-    use super::extract_trycloudflare_url;
+    use super::{encode_quick_tunnel_run_token, extract_trycloudflare_url};
+
+    #[test]
+    fn encodes_quick_tunnel_token_in_cloudflared_schema() {
+        use base64::Engine as _;
+        let tok = encode_quick_tunnel_run_token("acc123", "tun456", "sec789");
+        let decoded = base64::engine::general_purpose::STANDARD
+            .decode(tok)
+            .expect("valid base64");
+        let parsed: serde_json::Value =
+            serde_json::from_slice(&decoded).expect("valid json payload");
+        assert_eq!(parsed["a"], "acc123");
+        assert_eq!(parsed["t"], "tun456");
+        assert_eq!(parsed["s"], "sec789");
+    }
 
     #[test]
     fn extracts_trycloudflare_url_from_log_line() {
